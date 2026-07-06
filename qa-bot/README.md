@@ -7,7 +7,8 @@ A small internal knowledge base and QA response tester built with Next.js and Su
 1. Open your Supabase project and go to **SQL Editor**.
 2. Run the complete contents of `supabase/schema.sql` once.
 3. Keep `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in `.env.local`.
-4. Start the app with `npm run dev`.
+4. Set `QA_ADMIN_PASSWORD` in `.env.local` to protect `/admin`.
+5. Start the app with `npm run dev`.
 
 The MVP policies intentionally allow anonymous admin changes. Add authentication and restricted row-level security policies before production use.
 

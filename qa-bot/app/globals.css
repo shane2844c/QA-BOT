@@ -50,7 +50,8 @@ button { cursor: pointer; }
 .app-header nav a.active { border-bottom-color: var(--green); }
 
 .admin-main { max-width: 1180px; margin: 0 auto; padding: 56px 28px 80px; }
-.page-intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 30px; }
+.page-intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 30px; flex-wrap: wrap; }
+.page-intro-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .page-intro h1, .bot-hero h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 500; letter-spacing: -.035em; }
 .page-intro h1 { margin: 0; font-size: 45px; }
 .page-intro p:not(.eyebrow) { color: var(--muted); margin: 10px 0 0; font-size: 15px; }
@@ -68,7 +69,14 @@ button { cursor: pointer; }
 .stat-card small { color: #8c9692; font-size: 11px; }
 .accent-stat { border-top: 2px solid #d7a44a; }
 
-.editor-card, .library-card { background: white; border: 1px solid var(--line); border-radius: 13px; box-shadow: var(--shadow); }
+.editor-card, .library-card, .queue-card { background: white; border: 1px solid var(--line); border-radius: 13px; box-shadow: var(--shadow); }
+.queue-card { padding: 24px 26px 18px; margin-bottom: 20px; }
+.queue-count { color: #92702e; background: #faf0dc; border-radius: 99px; padding: 6px 10px; font-size: 10px; font-weight: 800; }
+.queue-list { display: grid; gap: 12px; margin-top: 8px; }
+.queue-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 16px 0; border-top: 1px solid #edf1ee; }
+.queue-row:first-child { border-top: 0; padding-top: 4px; }
+.queue-content h3 { font-family: Georgia, serif; font-size: 18px; font-weight: 600; margin: 10px 0 0; }
+.empty-state.compact-empty { min-height: 90px; padding: 18px 0 8px; }
 .editor-card { padding: 27px 30px 30px; margin-bottom: 20px; }
 .section-heading { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 22px; }
 .section-heading span { color: var(--green); font-size: 10px; font-weight: 800; letter-spacing: .15em; }
@@ -107,6 +115,15 @@ button { cursor: pointer; }
 .entry-actions button { background: white; color: #65706c; border: 1px solid #dce2df; border-radius: 6px; padding: 7px 9px; font-size: 10px; font-weight: 800; }
 .entry-actions button:hover { color: var(--ink); border-color: #aeb9b4; }
 .entry-actions button.approve-action { color: var(--green); background: var(--green-soft); border-color: #cfe3d8; }
+.entry-actions button.delete-action { color: #9a3f34; background: #fff3f1; border-color: #f0d2cd; }
+.entry-actions button.delete-action:hover { color: #7d2f26; border-color: #dfa39a; }
+.login-card { max-width: 460px; margin: 80px auto 0; background: white; border: 1px solid var(--line); border-radius: 13px; box-shadow: var(--shadow); padding: 34px 32px 30px; }
+.login-card h1 { font-family: Georgia, 'Times New Roman', serif; font-size: 34px; font-weight: 500; margin: 0; letter-spacing: -.03em; }
+.login-card > p:not(.eyebrow) { color: var(--muted); font-size: 14px; line-height: 1.6; margin: 12px 0 0; }
+.login-card form { display: grid; gap: 14px; margin-top: 24px; }
+.login-card label { display: grid; gap: 8px; font-size: 12px; font-weight: 800; color: #3c4743; }
+.login-card input { width: 100%; border: 1px solid #d6dfda; border-radius: 8px; padding: 11px 12px; background: #fbfcfb; }
+.login-card code { font-size: 12px; background: #f1f4f2; padding: 2px 5px; border-radius: 4px; }
 .empty-state { min-height: 250px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #87918d; font-size: 13px; text-align: center; padding: 35px; }
 .empty-state h3 { color: var(--ink); font-family: Georgia, serif; font-size: 20px; margin: 14px 0 5px; }
 .empty-state p { margin: 0; }
@@ -174,6 +191,7 @@ button { cursor: pointer; }
   .editor-card label:nth-child(2) { grid-column: 1; grid-row: auto; }
   .filter-tabs { width: 100%; overflow-x: auto; }
   .entry-row { flex-direction: column; gap: 17px; }
+  .queue-row { flex-direction: column; gap: 14px; }
   .entry-actions { flex-wrap: wrap; }
   .test-main { padding-top: 42px; }
   .bot-hero h1 { font-size: 40px; }

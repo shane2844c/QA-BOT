@@ -80,6 +80,8 @@ drop policy if exists "Public can log questions" on public.question_logs;
 create policy "Public can log questions" on public.question_logs for insert with check (true);
 drop policy if exists "Public can view unanswered" on public.unanswered_questions;
 create policy "Public can view unanswered" on public.unanswered_questions for select using (true);
+drop policy if exists "Public can manage unanswered" on public.unanswered_questions;
+create policy "Public can manage unanswered" on public.unanswered_questions for all using (true) with check (true);
 grant execute on function public.queue_unanswered(text, text) to anon, authenticated;
 
 notify pgrst, 'reload schema';

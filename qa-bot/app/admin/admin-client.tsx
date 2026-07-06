@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/src/lib/supabase";
-import type { QAEntry, QAStatus } from "@/src/lib/types";
+import type { QAEntry, QAStatus, UnansweredQuestion } from "@/src/lib/types";
 
 type EntryForm = { question: string; answer: string; keywords: string };
 const emptyForm: EntryForm = { question: "", answer: "", keywords: "" };
@@ -19,8 +19,13 @@ function formatDate(date: string) {
   return new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", year: "numeric" }).format(new Date(date));
 }
 
-export function AdminClient() {
+function formatDateTime(date: string) {
+  return new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(date));
+}
+
+export function AdminClient({ onLogout }: { onLogout: () => void }) {
   const [entries, setEntries] = useState<QAEntry[]>([]);
+  const [unansweredQueue, setUnansweredQueue] = useState<UnansweredQuestion[]>([]);
   const [queueCount, setQueueCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -30,12 +35,13 @@ export function AdminClient() {
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState<EntryForm>(emptyForm);
   const [editing, setEditing] = useState<QAEntry | null>(null);
+  const [sourceUnanswered, setSourceUnanswered] = useState<UnansweredQuestion | null>(null);
   const [saving, setSaving] = useState(false);
 
   const loadData = useCallback(async () => {
     const [entriesResult, queueResult] = await Promise.all([
       supabase.from("qa_entries").select("*").order("updated_at", { ascending: false }),
-      supabase.from("unanswered_questions").select("id", { count: "exact", head: true }).eq("status", "open"),
+      supabase.from("unanswered_questions").select("*").eq("status", "open").order("last_asked_at", { ascending: false }),
     ]);
     if (entriesResult.error) {
       setError("Could not load QA entries. Run supabase/schema.sql in your Supabase SQL editor, then refresh.");
@@ -43,7 +49,14 @@ export function AdminClient() {
       setEntries((entriesResult.data ?? []) as QAEntry[]);
       setError("");
     }
-    setQueueCount(queueResult.count ?? 0);
+    if (queueResult.error) {
+      setUnansweredQueue([]);
+      setQueueCount(0);
+    } else {
+      const queue = (queueResult.data ?? []) as UnansweredQuestion[];
+      setUnansweredQueue(queue);
+      setQueueCount(queue.length);
+    }
     setLoading(false);
   }, []);
 
@@ -77,6 +90,12 @@ export function AdminClient() {
     window.setTimeout(() => setNotice(""), 2600);
   }
 
+  async function resolveUnanswered(id: string) {
+    const { error: updateError } = await supabase.from("unanswered_questions").update({ status: "resolved" }).eq("id", id);
+    if (updateError) return setError(updateError.message);
+    await loadData();
+  }
+
   async function createEntry(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
@@ -85,9 +104,11 @@ export function AdminClient() {
     });
     setSaving(false);
     if (insertError) return setError(insertError.message);
+    if (sourceUnanswered) await resolveUnanswered(sourceUnanswered.id);
     setForm(emptyForm);
     setShowCreate(false);
-    flash("Draft added");
+    setSourceUnanswered(null);
+    flash(sourceUnanswered ? "Draft added from unanswered queue" : "Draft added");
     await loadData();
   }
 
@@ -113,14 +134,43 @@ export function AdminClient() {
     await loadData();
   }
 
+  async function deleteEntry(entry: QAEntry) {
+    const confirmed = window.confirm(
+      `Permanently delete this entry?\n\n"${entry.question}"\n\nThis cannot be undone.`,
+    );
+    if (!confirmed) return;
+
+    const { error: deleteError } = await supabase.from("qa_entries").delete().eq("id", entry.id);
+    if (deleteError) return setError(deleteError.message);
+    if (editing?.id === entry.id) closeForm();
+    flash("Entry deleted");
+    await loadData();
+  }
+
   function openEdit(entry: QAEntry) {
     setEditing(entry);
+    setSourceUnanswered(null);
     setForm({ question: entry.question, answer: entry.answer, keywords: entry.keywords.join(", ") });
     setShowCreate(false);
   }
 
+  function openFromUnanswered(item: UnansweredQuestion) {
+    setEditing(null);
+    setSourceUnanswered(item);
+    setForm({ question: item.question, answer: "", keywords: "" });
+    setShowCreate(true);
+  }
+
+  async function dismissUnanswered(item: UnansweredQuestion) {
+    const confirmed = window.confirm(`Remove this from the unanswered queue?\n\n"${item.question}"`);
+    if (!confirmed) return;
+    await resolveUnanswered(item.id);
+    if (sourceUnanswered?.id === item.id) closeForm();
+    flash("Removed from unanswered queue");
+  }
+
   function closeForm() {
-    setShowCreate(false); setEditing(null); setForm(emptyForm);
+    setShowCreate(false); setEditing(null); setSourceUnanswered(null); setForm(emptyForm);
   }
 
   const formOpen = showCreate || Boolean(editing);
@@ -133,9 +183,12 @@ export function AdminClient() {
           <h1>QA administration</h1>
           <p>Curate clear, trusted answers for the questions your team asks.</p>
         </div>
-        <button className="primary-button" onClick={() => { setShowCreate(true); setEditing(null); setForm(emptyForm); }}>
-          <PlusIcon /> Add QA entry
-        </button>
+        <div className="page-intro-actions">
+          <button className="primary-button" onClick={() => { setShowCreate(true); setEditing(null); setSourceUnanswered(null); setForm(emptyForm); }}>
+            <PlusIcon /> Add QA entry
+          </button>
+          <button className="ghost-button" type="button" onClick={onLogout}>Sign out</button>
+        </div>
       </section>
 
       <section className="stat-grid" aria-label="QA summary">
@@ -145,9 +198,45 @@ export function AdminClient() {
         <div className="stat-card accent-stat"><span>Unanswered</span><strong>{queueCount}</strong><small>Questions to cover</small></div>
       </section>
 
+      <section className="queue-card">
+        <div className="section-heading">
+          <div>
+            <span>UNANSWERED QUEUE</span>
+            <h2>Questions waiting for an answer</h2>
+          </div>
+          <span className="queue-count">{queueCount} open</span>
+        </div>
+        {loading ? (
+          <div className="empty-state compact-empty"><div className="loader" />Loading unanswered questions…</div>
+        ) : unansweredQueue.length === 0 ? (
+          <div className="empty-state compact-empty">
+            <p>When someone asks a question the bot cannot answer, it will appear here for the compliance team.</p>
+          </div>
+        ) : (
+          <div className="queue-list">
+            {unansweredQueue.map((item) => (
+              <article className="queue-row" key={item.id}>
+                <div className="queue-content">
+                  <div className="entry-meta">
+                    <span className="status-pill draft">unanswered</span>
+                    <span>Asked {item.occurrence_count} {item.occurrence_count === 1 ? "time" : "times"}</span>
+                    <span>Last asked {formatDateTime(item.last_asked_at)}</span>
+                  </div>
+                  <h3>{item.question}</h3>
+                </div>
+                <div className="entry-actions">
+                  <button className="approve-action" onClick={() => openFromUnanswered(item)}>Write answer</button>
+                  <button onClick={() => void dismissUnanswered(item)}>Dismiss</button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
       {formOpen && (
         <section className="editor-card">
-          <div className="section-heading"><div><span>{editing ? "EDIT ENTRY" : "NEW ENTRY"}</span><h2>{editing ? "Refine this answer" : "Add to the knowledge base"}</h2></div><button className="text-button" onClick={closeForm}>Close</button></div>
+          <div className="section-heading"><div><span>{editing ? "EDIT ENTRY" : sourceUnanswered ? "FROM UNANSWERED" : "NEW ENTRY"}</span><h2>{editing ? "Refine this answer" : sourceUnanswered ? "Answer a queued question" : "Add to the knowledge base"}</h2></div><button className="text-button" onClick={closeForm}>Close</button></div>
           <form onSubmit={editing ? saveEdit : createEntry}>
             <label>Question<input required value={form.question} onChange={(e) => setForm({ ...form, question: e.target.value })} placeholder="What might someone ask?" /></label>
             <label>Approved answer<textarea required rows={5} value={form.answer} onChange={(e) => setForm({ ...form, answer: e.target.value })} placeholder="Write a concise, reliable answer…" /></label>
@@ -174,7 +263,14 @@ export function AdminClient() {
             {filteredEntries.map((entry) => (
               <article className="entry-row" key={entry.id}>
                 <div className="entry-content"><div className="entry-meta"><span className={`status-pill ${entry.status}`}>{entry.status}</span><span>Updated {formatDate(entry.updated_at)}</span></div><h3>{entry.question}</h3><p>{entry.answer}</p>{entry.keywords.length > 0 && <div className="keyword-list">{entry.keywords.map((keyword) => <span key={keyword}>{keyword}</span>)}</div>}</div>
-                <div className="entry-actions"><button onClick={() => openEdit(entry)}>Edit</button>{entry.status !== "approved" && <button className="approve-action" onClick={() => void updateStatus(entry, "approved")}>Approve</button>}{entry.status === "approved" && <button onClick={() => void updateStatus(entry, "draft")}>Unapprove</button>}{entry.status !== "archived" && <button onClick={() => void updateStatus(entry, "archived")}>Archive</button>}{entry.status === "archived" && <button onClick={() => void updateStatus(entry, "draft")}>Restore</button>}</div>
+                <div className="entry-actions">
+                  <button onClick={() => openEdit(entry)}>Edit</button>
+                  {entry.status !== "approved" && <button className="approve-action" onClick={() => void updateStatus(entry, "approved")}>Approve</button>}
+                  {entry.status === "approved" && <button onClick={() => void updateStatus(entry, "draft")}>Unapprove</button>}
+                  {entry.status !== "archived" && <button onClick={() => void updateStatus(entry, "archived")}>Archive</button>}
+                  {entry.status === "archived" && <button onClick={() => void updateStatus(entry, "draft")}>Restore</button>}
+                  <button className="delete-action" onClick={() => void deleteEntry(entry)}>Delete</button>
+                </div>
               </article>
             ))}
           </div>

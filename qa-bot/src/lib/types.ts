@@ -11,3 +11,13 @@ export type QAEntry = {
   approved_at: string | null;
 };
 
+export type UnansweredQuestion = {
+  id: string;
+  question: string;
+  normalized_question: string;
+  occurrence_count: number;
+  status: "open" | "resolved";
+  first_asked_at: string;
+  last_asked_at: string;
+};
+
